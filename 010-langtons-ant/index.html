@@ -93,7 +93,7 @@
       <canvas id="view" tabindex="0" aria-label="Langton's ant simulation. Use the controls to run or step the ant."></canvas>
       <span class="hint" id="canvasHint">Following the ant · pan and zoom disabled</span>
       <div class="highway-console" id="highwayConsole" role="log" aria-live="polite" aria-label="Highway detection console">
-        <div class="console-line">[console] Waiting for a 104-step highway pattern…</div>
+        <div class="console-line">[console] Looking for repeating 104-step movement…</div>
       </div>
     </div>
     <section class="stats" aria-live="polite">
@@ -129,7 +129,10 @@
       const arrows = ['↑ up', '→ right', '↓ down', '← left'];
       const baseCellSize = 12;
       const highwayPeriod = 104;
-      const highwayHold = 2500;
+      // Report a likely start after 3 repeated periods; retain ant.py's long
+      // confirmation window and explicitly mark when that stronger check passes.
+      const candidateHold = highwayPeriod * 3;
+      const confirmationHold = 2500;
 
       let lit = new Set();
       let randomSeed = 2026;
@@ -147,6 +150,7 @@
       let offsetRunStart = 0;
       let offsetRunLength = 0;
       let lastOffset = null;
+      let candidateLogged = false;
       let highwayFound = false;
       const pointers = new Map();
       let dragStart = null;
@@ -195,9 +199,10 @@
         cameraX = 0; cameraY = 0; zoom = 1;
         accumulator = 0;
         path = [{ x: 0, y: 0 }];
-        offsetRunStart = 0; offsetRunLength = 0; lastOffset = null; highwayFound = false;
+        offsetRunStart = 0; offsetRunLength = 0; lastOffset = null;
+        candidateLogged = false; highwayFound = false;
         consoleElement.replaceChildren();
-        logConsole('Waiting for a 104-step highway pattern…');
+        logConsole('Looking for repeating 104-step movement…');
         statusLabel.textContent = 'Paused';
         updateStats();
         draw();
@@ -219,12 +224,17 @@
           offsetRunLength = 1;
         }
         lastOffset = offset;
-        if (offsetRunLength >= highwayHold) {
-          // Equivalent to ant.py's road_start(): its path omits the initial position,
-          // so its returned s + 1 equals this start index in our step-indexed path.
-          const startStep = offsetRunStart;
+
+        // The first stable offset is observed 104 steps after the corresponding
+        // highway start (path includes the initial position, unlike ant.py).
+        const inferredStart = Math.max(1, offsetRunStart - highwayPeriod);
+        if (!candidateLogged && offsetRunLength >= candidateHold) {
+          candidateLogged = true;
+          logConsole(`POSSIBLE HIGHWAY: starts around step ${inferredStart.toLocaleString()} — displacement (${offset.x}, ${offset.y}) every 104 steps. Checking for a longer repeat…`, true);
+        }
+        if (offsetRunLength >= confirmationHold) {
           highwayFound = true;
-          logConsole(`HIGHWAY START: step ${startStep.toLocaleString()} — moves (${offset.x}, ${offset.y}) every ${highwayPeriod} steps, confirmed for ${highwayHold} steps.`, true);
+          logConsole(`HIGHWAY CONFIRMED: starts around step ${inferredStart.toLocaleString()} — moves (${offset.x}, ${offset.y}) every ${highwayPeriod} steps, repeated for ${confirmationHold} steps.`, true);
         }
       }
 
