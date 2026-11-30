@@ -75,6 +75,7 @@
       <button id="toggle" class="primary" type="button">Start</button>
       <button id="step" type="button">Step once</button>
       <button id="reset" type="button">Reset</button>
+      <button id="randomize" type="button">Randomize squares</button>
       <label>Starting board
         <select id="board">
           <option value="empty">Empty</option>
@@ -106,7 +107,7 @@
       <span class="status" id="status">Paused</span>
     </section>
 
-    <p class="explanation"><strong>Rules:</strong> On a lit square, turn left and switch it off. On a dark square, turn right and switch it on. Then move forward one square. The ant starts at (0, 0), facing up. In non-static view, drag to pan and use the mouse wheel or pinch to zoom.</p>
+    <p class="explanation"><strong>Rules:</strong> On a lit square, turn left and switch it off. On a dark square, turn right and switch it on. Then move forward one square. The ant starts at (0, 0), facing up.</p>
   </main>
 
   <script>
@@ -116,6 +117,7 @@
       const toggleButton = document.querySelector('#toggle');
       const stepButton = document.querySelector('#step');
       const resetButton = document.querySelector('#reset');
+      const randomizeButton = document.querySelector('#randomize');
       const boardSelect = document.querySelector('#board');
       const viewMode = document.querySelector('#viewMode');
       const canvasHint = document.querySelector('#canvasHint');
@@ -130,6 +132,7 @@
       const baseCellSize = 12;
 
       let lit = new Set();
+      let randomSeed = 2026;
       let x = 0, y = 0;
       // Direction indices are clockwise: 0=up, 1=right, 2=down, 3=left.
       let direction = 0;
@@ -146,7 +149,7 @@
       function keyFor(a, b) { return `${a},${b}`; }
 
       function makeRandomBoard() {
-        let seed = 2026;
+        let seed = randomSeed;
         const random = () => {
           seed = (seed * 1664525 + 1013904223) >>> 0;
           return seed / 4294967296;
@@ -158,6 +161,13 @@
           board.add(keyFor(a, b));
         }
         return board;
+      }
+
+      function generateRandomSeed() {
+        if (window.crypto && window.crypto.getRandomValues) {
+          return window.crypto.getRandomValues(new Uint32Array(1))[0];
+        }
+        return Math.floor(Math.random() * 4294967296);
       }
 
       function isFollowing() { return viewMode.value === 'follow'; }
@@ -333,6 +343,11 @@
         oneStep(); updateStats(); draw();
       });
       resetButton.addEventListener('click', reset);
+      randomizeButton.addEventListener('click', () => {
+        randomSeed = generateRandomSeed();
+        boardSelect.value = 'random';
+        reset();
+      });
       boardSelect.addEventListener('change', reset);
       viewMode.addEventListener('change', updateViewMode);
       speedSlider.addEventListener('input', () => { speedNumber.value = speedSlider.value; });
