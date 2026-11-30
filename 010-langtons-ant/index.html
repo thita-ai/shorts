@@ -137,7 +137,6 @@
       let running = false;
       let lastFrame = 0;
       let accumulator = 0;
-      // In free view these are the world coordinates at the viewport center.
       let cameraX = 0, cameraY = 0;
       let zoom = 1;
       const pointers = new Map();
@@ -146,7 +145,6 @@
 
       function keyFor(a, b) { return `${a},${b}`; }
 
-      // Deterministic small PRNG, used only to make the optional initial mess repeatable.
       function makeRandomBoard() {
         let seed = 2026;
         const random = () => {
@@ -180,13 +178,13 @@
       function oneStep() {
         const here = keyFor(x, y);
         if (lit.has(here)) {
-          direction = (direction + 3) % 4; // lit: turn left
+          direction = (direction + 3) % 4;
           lit.delete(here);
         } else {
-          direction = (direction + 1) % 4; // dark: turn right
+          direction = (direction + 1) % 4;
           lit.add(here);
         }
-        // World y increases downward, matching canvas screen coordinates.
+        // World y increases downward on the canvas.
         if (direction === 0) y--;
         else if (direction === 1) x++;
         else if (direction === 2) y++;
@@ -261,7 +259,6 @@
           ctx.fillRect(Math.round(px - cellSize / 2) + 1, Math.round(py - cellSize / 2) + 1, Math.max(1, cellSize - 2), Math.max(1, cellSize - 2));
         }
 
-        // The triangle points up at direction 0; positive canvas rotation is clockwise.
         const antX = centerX + (x - originX) * cellSize;
         const antY = centerY + (y - originY) * cellSize;
         ctx.save();
@@ -357,7 +354,7 @@
           canvas.classList.add('dragging');
         } else if (pointers.size === 2) {
           const pair = [...pointers.values()];
-          pinchStart = { distance: pointerDistance(pair[0], pair[1]), zoom, centerX: cameraX, centerY: cameraY };
+          pinchStart = { distance: pointerDistance(pair[0], pair[1]), zoom };
           dragStart = null;
         }
       });
@@ -373,7 +370,6 @@
             zoom = Math.max(0.25, Math.min(5, pinchStart.zoom * distance / pinchStart.distance));
           }
         } else if (dragStart) {
-          const rect = canvas.getBoundingClientRect();
           cameraX = dragStart.cameraX - (event.clientX - dragStart.x) / cellSize;
           cameraY = dragStart.cameraY - (event.clientY - dragStart.y) / cellSize;
         }
