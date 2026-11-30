@@ -49,7 +49,7 @@
     <div class="canvas-wrap">
       <canvas id="view" tabindex="0" aria-label="Langton's ant simulation. Use the controls to run or step the ant."></canvas>
       <span class="hint" id="canvasHint">Following the ant · pan and zoom disabled</span>
-      <div class="highway-console" id="highwayConsole" role="log" aria-live="polite" aria-label="Highway detection console"><div class="console-line">[console] Watching for a repeating 104-step route…</div></div>
+      <div class="highway-console" id="highwayConsole" role="log" aria-live="polite" aria-label="Highway detection console"><div class="console-line">[console] Scanning for a repeating 104-step route. A likely start will be reported before verification completes.</div></div>
     </div>
     <section class="stats" aria-live="polite"><span class="stat">Step <strong id="count">0</strong></span><span class="stat">Position <strong id="position">(0, 0)</strong></span><span class="stat">Direction <strong id="direction">↑ up</strong></span><span class="stat">Lit squares <strong id="litCount">0</strong></span><span class="status" id="status">Paused</span></section>
     <p class="explanation"><strong>Rules:</strong> On a lit square, turn left and switch it off. On a dark square, turn right and switch it on. Then move forward one square. The ant starts at (0, 0), facing up.</p>
@@ -89,7 +89,7 @@
       let accumulator = 0;
       let cameraX = 0, cameraY = 0;
       let zoom = 1;
-      // Keep only the recent positions needed by the 104-step detector.
+      // A rolling window: after each step, path[0] is position (steps - 104).
       let path = [{ x: 0, y: 0 }];
       let offsetRunStart = 0;
       let offsetRunLength = 0;
@@ -132,18 +132,21 @@
         offsetRunStart = 0; offsetRunLength = 0; lastOffset = null;
         candidateLogged = false; highwayFound = false;
         consoleElement.replaceChildren();
-        logConsole('Watching for a repeating 104-step route…');
+        logConsole('Scanning for a repeating 104-step route. A likely start will be reported before verification completes.');
         statusLabel.textContent = 'Paused';
         updateStats(); draw();
       }
 
       function checkForHighway() {
         if (highwayFound || steps < highwayPeriod) return;
-        const previous = path[steps - highwayPeriod];
+        // path is kept to 105 positions, so its first item is exactly position n-104.
+        // Using a global step index here breaks after the first window shift.
+        const previous = path[0];
         const dx = x - previous.x;
         const dy = y - previous.y;
         if (dx === 0 && dy === 0) {
-          offsetRunLength = 0; lastOffset = null;
+          offsetRunLength = 0;
+          lastOffset = null;
           return;
         }
         if (lastOffset && dx === lastOffset.x && dy === lastOffset.y) {
@@ -154,16 +157,16 @@
         }
         lastOffset = { x: dx, y: dy };
 
-        // For each step n, compare positions n and n-104. A repeating highway
-        // starting at S produces its first stable displacement at S+104.
+        // The first stable 104-step displacement occurs about 104 steps after the
+        // highway's start. Report a likely start early, then verify the long run.
         const inferredStart = Math.max(1, offsetRunStart - highwayPeriod);
         if (!candidateLogged && offsetRunLength >= candidateHold) {
           candidateLogged = true;
-          logConsole(`LIKELY HIGHWAY: began around step ${inferredStart.toLocaleString()} — displacement (${dx}, ${dy}) every ${highwayPeriod} steps. Continuing to verify…`, true);
+          logConsole(`LIKELY HIGHWAY: began around step ${inferredStart.toLocaleString()} — displacement (${dx}, ${dy}) every ${highwayPeriod} steps. Verifying…`, true);
         }
         if (offsetRunLength >= confirmationHold) {
           highwayFound = true;
-          logConsole(`HIGHWAY CONFIRMED: began around step ${inferredStart.toLocaleString()} — displacement (${dx}, ${dy}) every ${highwayPeriod} steps, sustained for ${confirmationHold.toLocaleString()} comparisons.`, true);
+          logConsole(`HIGHWAY CONFIRMED: began around step ${inferredStart.toLocaleString()} — displacement (${dx}, ${dy}) every ${highwayPeriod} steps, sustained for ${confirmationHold.toLocaleString()} steps.`, true);
         }
       }
 
@@ -174,7 +177,6 @@
         if (direction === 0) y--; else if (direction === 1) x++; else if (direction === 2) y++; else x--;
         steps++;
         path.push({ x, y });
-        // Discard positions older than the rolling 104-step detection window.
         if (path.length > highwayPeriod + 1) path.shift();
         checkForHighway();
       }
