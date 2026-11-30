@@ -31,7 +31,7 @@ Try to break it: change the seed, light up a bigger area, or draw your own patte
 
 ## Interactive visualization
 
-Open `index.html` in a browser to watch Langton's ant explore the grid. The visualization runs independently of the Python command-line simulation and needs no build step.
+Open `ant.html` in a browser to watch Langton's ant explore the grid. The visualization runs independently of the Python command-line simulation and needs no build step.
 
 ### Controls and views
 
