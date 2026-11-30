@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>Langton's Ant — cellular automaton</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10151d;
+      --panel: #191f29;
+      --line: #2b3442;
+      --muted: #9ba8b8;
+      --text: #edf3fa;
+      --accent: #70e1c1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main { width: min(1120px, 100%); margin: 0 auto; padding: 28px 20px 36px; }
+    header { display: flex; justify-content: space-between; gap: 20px; align-items: end; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2.2rem); letter-spacing: -.035em; }
+    .subtitle { margin: 5px 0 0; color: var(--muted); }
+    .badge { white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; color: var(--accent); font-size: .85rem; }
+    .toolbar, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 13px 15px; background: var(--panel); border: 1px solid var(--line); }
+    .toolbar { border-radius: 12px 12px 0 0; }
+    .stats { border-top: 0; border-radius: 0 0 12px 12px; color: var(--muted); font-size: .9rem; }
+    button, select, input[type="number"] {
+      min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px;
+      color: var(--text); background: #222b38; font: inherit;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.primary { color: #0c1715; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+    button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+    .speed { flex: 1 1 230px; }
+    input[type="range"] { accent-color: var(--accent); width: min(190px, 30vw); }
+    input[type="number"] { width: 90px; }
+    .canvas-wrap { position: relative; margin-top: 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #0b1017; }
+    canvas { display: block; width: 100%; height: min(68vh, 650px); min-height: 360px; cursor: crosshair; }
+    .hint { position: absolute; left: 12px; bottom: 10px; padding: 4px 8px; border-radius: 6px; background: #10151dcc; color: var(--muted); font-size: .78rem; pointer-events: none; }
+    .stat { white-space: nowrap; }
+    .stat strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    .status { margin-left: auto; color: var(--accent); }
+    .explanation { margin-top: 18px; color: var(--muted); }
+    .explanation strong { color: var(--text); }
+    @media (max-width: 620px) {
+      main { padding: 18px 12px 28px; }
+      header { align-items: start; flex-direction: column; gap: 10px; }
+      .status { margin-left: 0; width: 100%; }
+      canvas { min-height: 330px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Langton's Ant</h1>
+        <p class="subtitle">A tiny rule set, an ever-growing pattern.</p>
+      </div>
+      <span class="badge">20 steps/second by default</span>
+    </header>
+
+    <section class="toolbar" aria-label="Simulation controls">
+      <button id="toggle" class="primary" type="button">Start</button>
+      <button id="step" type="button">Step once</button>
+      <button id="reset" type="button">Reset</button>
+      <label>Starting board
+        <select id="board">
+          <option value="empty">Empty</option>
+          <option value="random">Random (150 squares)</option>
+        </select>
+      </label>
+      <label class="speed" for="speed">Speed
+        <input id="speed" type="range" min="20" max="2000" step="20" value="20">
+        <input id="speedNumber" type="number" min="20" max="2000" step="20" value="20" aria-label="Steps per second">
+        <span>steps/s</span>
+      </label>
+    </section>
+
+    <div class="canvas-wrap">
+      <canvas id="view" tabindex="0" aria-label="Langton's ant simulation. Use the controls to run or step the ant."></canvas>
+      <span class="hint">Canvas follows the ant · scroll/pinch not required</span>
+    </div>
+    <section class="stats" aria-live="polite">
+      <span class="stat">Step <strong id="count">0</strong></span>
+      <span class="stat">Position <strong id="position">(0, 0)</strong></span>
+      <span class="stat">Direction <strong id="direction">↑ up</strong></span>
+      <span class="stat">Lit squares <strong id="litCount">0</strong></span>
+      <span class="status" id="status">Paused</span>
+    </section>
+
+    <p class="explanation"><strong>Rules:</strong> On a lit square, turn left and switch it off. On a dark square, turn right and switch it on. Then move forward one square. The ant starts at (0, 0), facing up.</p>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.querySelector('#view');
+      const ctx = canvas.getContext('2d');
+      const toggleButton = document.querySelector('#toggle');
+      const stepButton = document.querySelector('#step');
+      const resetButton = document.querySelector('#reset');
+      const boardSelect = document.querySelector('#board');
+      const speedSlider = document.querySelector('#speed');
+      const speedNumber = document.querySelector('#speedNumber');
+      const countLabel = document.querySelector('#count');
+      const positionLabel = document.querySelector('#position');
+      const directionLabel = document.querySelector('#direction');
+      const litCountLabel = document.querySelector('#litCount');
+      const statusLabel = document.querySelector('#status');
+      const arrows = ['↑ up', '→ right', '↓ down', '← left'];
+      const cellSize = 12;
+
+      let lit = new Set();
+      let x = 0, y = 0;
+      // Direction indices: 0=up, 1=right, 2=down, 3=left.
+      let direction = 0;
+      let steps = 0;
+      let running = false;
+      let lastFrame = 0;
+      let accumulator = 0;
+      let lastDrawnStep = -1;
+
+      function keyFor(a, b) { return `${a},${b}`; }
+
+      // Deterministic small PRNG, used only to make the optional initial mess repeatable.
+      function makeRandomBoard() {
+        let seed = 2026;
+        const random = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        const board = new Set();
+        for (let i = 0; i < 150; i++) {
+          const a = Math.floor(random() * 31) - 15;
+          const b = Math.floor(random() * 31) - 15;
+          board.add(keyFor(a, b));
+        }
+        return board;
+      }
+
+      function reset() {
+        running = false;
+        toggleButton.textContent = 'Start';
+        lit = boardSelect.value === 'random' ? makeRandomBoard() : new Set();
+        x = 0; y = 0; direction = 0; steps = 0;
+        accumulator = 0;
+        statusLabel.textContent = 'Paused';
+        updateStats();
+        draw();
+      }
+
+      function oneStep() {
+        const here = keyFor(x, y);
+        if (lit.has(here)) {
+          direction = (direction + 3) % 4; // lit: turn left
+          lit.delete(here);
+        } else {
+          direction = (direction + 1) % 4; // dark: turn right
+          lit.add(here);
+        }
+        if (direction === 0) y--;
+        else if (direction === 1) x++;
+        else if (direction === 2) y++;
+        else x--;
+        steps++;
+      }
+
+      function updateStats() {
+        countLabel.textContent = steps.toLocaleString();
+        positionLabel.textContent = `(${x.toLocaleString()}, ${y.toLocaleString()})`;
+        directionLabel.textContent = arrows[direction];
+        litCountLabel.textContent = lit.size.toLocaleString();
+      }
+
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        draw();
+      }
+
+      function draw() {
+        if (!canvas.width || !canvas.height) return;
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        const width = canvas.width / dpr;
+        const height = canvas.height / dpr;
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#0b1017';
+        ctx.fillRect(0, 0, width, height);
+        const centerX = width / 2;
+        const centerY = height / 2;
+        const left = x - centerX / cellSize - 2;
+        const right = x + centerX / cellSize + 2;
+        const top = y - centerY / cellSize - 2;
+        const bottom = y + centerY / cellSize + 2;
+
+        // Show grid lines only while individual cells remain legible.
+        ctx.strokeStyle = '#19222e';
+        ctx.lineWidth = 1;
+        for (let gx = Math.floor(left); gx <= Math.ceil(right); gx++) {
+          const px = centerX + (gx - x) * cellSize;
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, height); ctx.stroke();
+        }
+        for (let gy = Math.floor(top); gy <= Math.ceil(bottom); gy++) {
+          const py = centerY - (gy - y) * cellSize;
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(width, py); ctx.stroke();
+        }
+
+        ctx.fillStyle = '#70e1c1';
+        for (const cell of lit) {
+          const comma = cell.indexOf(',');
+          const cx = Number(cell.slice(0, comma));
+          const cy = Number(cell.slice(comma + 1));
+          if (cx < left || cx > right || cy < top || cy > bottom) continue;
+          const px = centerX + (cx - x) * cellSize;
+          const py = centerY - (cy - y) * cellSize;
+          ctx.fillRect(Math.round(px - cellSize / 2) + 1, Math.round(py - cellSize / 2) + 1, cellSize - 2, cellSize - 2);
+        }
+
+        // The ant is centered on its current square and points in its current direction.
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(direction * Math.PI / 2);
+        ctx.fillStyle = '#ffcb6b';
+        ctx.beginPath();
+        ctx.moveTo(0, -cellSize * .48);
+        ctx.lineTo(cellSize * .38, cellSize * .38);
+        ctx.lineTo(0, cellSize * .2);
+        ctx.lineTo(-cellSize * .38, cellSize * .38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        lastDrawnStep = steps;
+      }
+
+      function frame(timestamp) {
+        requestAnimationFrame(frame);
+        if (!running) { lastFrame = timestamp; return; }
+        if (!lastFrame) lastFrame = timestamp;
+        const elapsed = Math.min((timestamp - lastFrame) / 1000, 0.1);
+        lastFrame = timestamp;
+        accumulator += elapsed * Number(speedNumber.value);
+        const batch = Math.floor(accumulator);
+        if (batch > 0) {
+          accumulator -= batch;
+          for (let i = 0; i < batch; i++) oneStep();
+          updateStats();
+          draw();
+        }
+      }
+
+      toggleButton.addEventListener('click', () => {
+        running = !running;
+        toggleButton.textContent = running ? 'Pause' : 'Start';
+        statusLabel.textContent = running ? 'Running' : 'Paused';
+        lastFrame = 0;
+      });
+      stepButton.addEventListener('click', () => {
+        running = false;
+        toggleButton.textContent = 'Start';
+        statusLabel.textContent = 'Paused';
+        oneStep(); updateStats(); draw();
+      });
+      resetButton.addEventListener('click', reset);
+      boardSelect.addEventListener('change', reset);
+      speedSlider.addEventListener('input', () => { speedNumber.value = speedSlider.value; });
+      speedNumber.addEventListener('input', () => {
+        const value = Math.max(20, Math.min(2000, Number(speedNumber.value) || 20));
+        speedSlider.value = String(value);
+      });
+      speedNumber.addEventListener('change', () => {
+        const value = Math.max(20, Math.min(2000, Number(speedNumber.value) || 20));
+        speedNumber.value = String(value);
+        speedSlider.value = String(value);
+      });
+      window.addEventListener('resize', resizeCanvas);
+      new ResizeObserver(resizeCanvas).observe(canvas);
+      resizeCanvas();
+      updateStats();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
